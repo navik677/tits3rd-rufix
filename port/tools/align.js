@@ -1,30 +1,42 @@
-// Align Vita mbin entries with PC dialog entries using (face id, line count) signatures per segment
-const segs=b=>{const out=[];let s=0;for(let i=0;i<b.length-1;i++){if(b[i]===2&&b[i+1]===3){out.push(b.subarray(s,i));s=i+2}}out.push(b.subarray(s));return out};
-function sig(buf){return segs(buf).map(sg=>{const t=sg.toString('latin1');const m=t.match(/#(\d+)F/);let lines=1;for(const c of sg)if(c===1)lines++;return {face:m?+m[1]:-1,lines};});}
-function vitaContent(e){const last=e.lastIndexOf(2);return e.subarray(3,last+1)}
-const keyOf=sg=>sg.map(x=>x.face+':'+x.lines).join('|');
-const faceOf=sg=>sg.map(x=>x.face).join('|');
-function align(vEnts,pcList){
-  const vs=vEnts.map(e=>sig(vitaContent(e))).map(keyOf),ps=pcList.map(d=>keyOf(sig(d.c)));
-  const byKeyP=new Map();ps.forEach((k,j)=>{if(!byKeyP.has(k))byKeyP.set(k,[]);byKeyP.get(k).push(j)});
-  const byKeyV=new Map();vs.forEach((k,i)=>{if(!byKeyV.has(k))byKeyV.set(k,[]);byKeyV.get(k).push(i)});
-  const res=new Array(vs.length).fill(-1),usedP=new Array(ps.length).fill(false);
-  // A: keys that occur exactly once on each side
-  vs.forEach((k,i)=>{if(byKeyV.get(k).length===1&&(byKeyP.get(k)||[]).length===1){res[i]=byKeyP.get(k)[0];usedP[res[i]]=true}});
-  // B: ambiguous keys: use offset of nearest already-matched neighbour (prev, then next)
-  for(let round=0;round<4;round++){let changed=0;
-    for(let i=0;i<vs.length;i++){if(res[i]>=0)continue;const cands=(byKeyP.get(vs[i])||[]).filter(j=>!usedP[j]);if(!cands.length)continue;
-      let off=null;for(let d=1;d<8&&off===null;d++){if(i-d>=0&&res[i-d]>=0)off=res[i-d]-(i-d);else if(i+d<vs.length&&res[i+d]>=0)off=res[i+d]-(i+d)}
-      if(off===null)continue;const exp=i+off;let best=-1,bd=1e9;for(const j of cands){const d=Math.abs(j-exp);if(d<bd){bd=d;best=j}}
-      if(bd<=2){res[i]=best;usedP[best]=true;changed++}}
-    if(!changed)break}
-  // C: relax to faces only (line wrapping differs between languages), near neighbour offset
-  const vf=vEnts.map(e=>faceOf(sig(vitaContent(e)))),pf=pcList.map(d=>faceOf(sig(d.c)));
-  for(let round=0;round<4;round++){let changed=0;
-    for(let i=0;i<vf.length;i++){if(res[i]>=0)continue;let off=null;for(let d=1;d<8&&off===null;d++){if(i-d>=0&&res[i-d]>=0)off=res[i-d]-(i-d);else if(i+d<vf.length&&res[i+d]>=0)off=res[i+d]-(i+d)}
-      if(off===null)continue;const exp=i+off;let best=-1,bd=1e9;for(let j=Math.max(0,exp-2);j<=Math.min(pf.length-1,exp+2);j++){if(!usedP[j]&&pf[j]===vf[i]&&Math.abs(j-exp)<bd){bd=Math.abs(j-exp);best=j}}
-      if(best>=0){res[i]=best;usedP[best]=true;changed++}}
-    if(!changed)break}
-  return res;
+// Monotonic alignment (Needleman-Wunsch) of Vita mbin entries with PC script entries
+const {chunks,plain,codeLen}=require('./msg_lib.js');
+function feat(text,chr,op,sjis){
+  const cs=chunks(text,sjis),faces=[],items=[],icons=[];
+  for(const m of text.toString('latin1').matchAll(/#(\d+)F/g))if(faces[faces.length-1]!==+m[1])faces.push(+m[1]);
+  for(let i=0;i<text.length;){const l=codeLen(text,i);if(text[i]===0x1f)items.push(text.readUInt16LE(i+1));i+=l||1}
+  const p=plain(text).toString('latin1').replace(/\s+/g,' ').trim();
+  return {op,chr,faces,items:items.join(),n:cs.length,pages:text.filter(c=>c===3).length,len:p.length,
+    nums:(p.match(/\d+/g)||[]).join(),q:(p.match(/\?/g)||[]).length,ex:(p.match(/!/g)||[]).length,end:/[.!?"')]/.test(p.slice(-1))?p.slice(-1):''};
 }
-module.exports={align,sig,vitaContent,keyOf,segs};
+// cmap: learned Vita chr -> PC chr map (NPC ids are sometimes numbered differently)
+function score(v,p,cmap){
+  let s=0;
+  if(v.op!==p.op)s-=v.op===0x5c||p.op===0x5c?4:2.5;
+  if(v.op!==0x54&&p.op!==0x54)s+=(cmap&&cmap.has(v.chr)?cmap.get(v.chr)===p.chr:v.chr===p.chr)?2:(cmap&&!cmap.has(v.chr)||v.chr<0x100&&!cmap)?-1:-4;
+  if(v.items||p.items)s+=v.items===p.items?4:-6;
+  if(v.faces.length||p.faces.length){const a=new Set(v.faces),b=new Set(p.faces);let c=0;for(const x of a)if(b.has(x))c++;const r=c/Math.max(a.size,b.size);s+=r*4-1.5}
+  s+=v.n===p.n?1:-Math.min(3,Math.abs(v.n-p.n));
+  s+=v.pages===p.pages?.5:-.5;
+  const lr=Math.abs(Math.log((p.len+6)/(v.len+6)));s+=.8-lr*3;
+  if(v.nums||p.nums)s+=v.nums===p.nums?1:-.7;
+  s-=Math.min(1,Math.abs(v.q-p.q)*.4)+Math.min(1,Math.abs(v.ex-p.ex)*.2);
+  if(v.q&&v.q===p.q)s+=.5;
+  return s;
+}
+function align(V,P,GAP=.4){
+  const first=nw(V,P,GAP,null);const cnt=new Map();
+  first.res.forEach((j,i)=>{if(j<0||first.sc[i]<1||V[i].op===0x54)return;const c=V[i].chr;if(!cnt.has(c))cnt.set(c,new Map());const m=cnt.get(c);m.set(P[j].chr,(m.get(P[j].chr)||0)+1)});
+  const cmap=new Map();for(const[c,m]of cnt)cmap.set(c,[...m].sort((a,b)=>b[1]-a[1])[0][0]);
+  return nw(V,P,GAP,cmap);
+}
+function nw(V,P,GAP,cmap){
+  const n=V.length,m=P.length,W=m+1,D=new Float64Array((n+1)*W),T=new Uint8Array((n+1)*W);
+  for(let i=1;i<=n;i++){D[i*W]=-GAP*i;T[i*W]=1}for(let j=1;j<=m;j++){D[j]=-GAP*j;T[j]=2}
+  for(let i=1;i<=n;i++)for(let j=1;j<=m;j++){
+    const a=D[(i-1)*W+j-1]+score(V[i-1],P[j-1],cmap),b=D[(i-1)*W+j]-GAP,c=D[i*W+j-1]-GAP;
+    let t=0,x=a;if(b>x){x=b;t=1}if(c>x){x=c;t=2}D[i*W+j]=x;T[i*W+j]=t}
+  const res=new Array(n).fill(-1),sc=new Array(n).fill(0);let i=n,j=m;
+  while(i>0||j>0){const t=T[i*W+j];if(t===0){res[i-1]=j-1;sc[i-1]=score(V[i-1],P[j-1],cmap);i--;j--}else if(t===1)i--;else j--}
+  return {res,sc};
+}
+module.exports={feat,score,align};

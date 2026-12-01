@@ -12,20 +12,23 @@
 Відображення: `tools/dec.js`.
 
 ## Кодування Vita
-Shift-JIS. Кирилиця — однобайтові слоти півширинної катакани: `А..Я`=0xA0..0xBF, `а..я`=0xC0..0xDF (Ё→Е). Шрифт патчиться `tools/font_patch.js`. Деталі — `HANDOFF.md`.
+Shift-JIS; кирилиця в однобайтових слотах (А..Я=0xA0.., а..я=0xC0.., Ё=0x5E, ё=0x7C). Деталі — `HANDOFF.md`.
 
 ## Стиснення
 Falcom BZ mode 2, потік з байта 2 файла (`tools/falcz.js`).
 
+## Збирання
+`./build.sh <repatch/PCSG00490/gamedata>` (потрібні node, python3 + Pillow, шрифт Noto Sans Condensed).
+
 ## Скрипти
-- `psarc_extract.js <psarc> <outDir>` — розпакувати PSARC (zlib).
-- `psarc_build.js <orig.psarc> <overlayRoot> <out.psarc> <prefix>` — зібрати PSARC із підмінами.
-- `conv_msg.js <outDir>` — конвертувати діалоги (Vita-структура + російський текст із PC).
-- `font_patch.js <in.fnt> <out.fnt>` — кирилиця в однобайтові слоти VFNT.
-- `sjis.js` — енкодер Unicode → байти гри.
-- `align.js` — зіставлення реплік за кодом обличчя + кількістю рядків.
+- `psarc_extract.js`, `psarc_build.js` — розпакувати / зібрати PSARC.
+- `font_build.py` — вузька кирилиця у VFNT. `sys_files.py` — jis2ucs.bin, psele.txt.
+- `conv_msg.js` — діалоги (`match_all.js`, `align.js`, `pc_dialogs.js`, `wrap.js`, `manual_ru.txt`).
+- `conv_tables.js` — таблиці t_*._dt (`table_lib.js`, `manual_tables.js`).
+- `conv_scen.js` — імена NPC і меню у сценаріях.
+- `conv_chest.js` (скрині), `conv_monsters.js`/`conv_note.js`, `conv_books.js`, `conv_misc.js`, `terms.js`, `manual_*` — решта текстів.
+- `tex_build.py`, `tex_help.py`, `tex_misc.py` — текстури.
+- `eboot_patch.py` — рядки інтерфейсу (`self_lib.py`, `eboot_ru.txt`).
 
 ## Статус
-- Діалоги `msg/*.mbin`: 15746 із 19720 записів зіставлено, решта лишається англійською.
-- Таблиці `text/t_*._dt`: не конвертовані.
-- Діалоги російською показуються в грі (Vita3K), але рядки задовгі — потрібне автоперенесення.
+Див. `HANDOFF.md`.

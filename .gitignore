@@ -4,6 +4,8 @@
 !/port/
 /port/*
 !/port/tools/
+!/port/build.sh
 !/port/README.md
 !/port/HANDOFF.md
 !/port/ru_pc_dec/
+__pycache__/

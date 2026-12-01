@@ -1,7 +1,7 @@
 // Unicode Cyrillic -> game text bytes (Vita build stores text in Shift-JIS).
 // Double-byte JIS row 7 Cyrillic (0x8440..) renders with a fixed full-width advance (letters spaced out),
 // so by default Cyrillic goes to the single-byte half-width katakana slots 0xA0..0xDF, which render
-// proportionally; tools/font_patch.js points those font slots at the Cyrillic glyphs. Ё/ё -> Е/е (64 slots).
+// proportionally; tools/font_build.py renders condensed Cyrillic glyphs into those slots (Ё/ё -> '^'/'|').
 const UP = 'АБВГДЕЖЗИЙКЛМНОПРСТУФХЦЧШЩЪЫЬЭЮЯ', LO = 'абвгдежзийклмнопрстуфхцчшщъыьэюя';
 const UP_DB = 'АБВГДЕЁЖЗИЙКЛМНОПРСТУФХЦЧШЩЪЫЬЭЮЯ', LO_DB = 'абвгдеёжзийклмнопрстуфхцчшщъыьэюя';
 // double-byte SJIS codes (used by the font patch as glyph source)
@@ -12,7 +12,7 @@ const dbl = new Map();
 const single = new Map();
 [...UP].forEach((ch, i) => single.set(ch, 0xA0 + i));
 [...LO].forEach((ch, i) => single.set(ch, 0xC0 + i));
-single.set('Ё', single.get('Е')); single.set('ё', single.get('е'));
+single.set('Ё', 0x5E); single.set('ё', 0x7C); // '^' and '|' are unused by the game's text
 const MODE = process.env.CYR_MODE || 'single';
 function toSjis(str) {
   const out = [];
