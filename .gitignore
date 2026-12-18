@@ -1,6 +1,7 @@
 # Only tooling + docs are tracked; game data / translation assets are copyrighted and huge.
 /*
 !/.gitignore
+!/README.md
 !/port/
 /port/*
 !/port/tools/
